@@ -55,11 +55,14 @@ export function ScriptureLookup() {
   const { stop: stopReading, read } = reader
   // Counts searches and tradition changes, so a reply that arrives late isn't read over them.
   const searchRef = useRef(0)
+  // Trying again after a spoken search should still read the result aloud.
+  const spokenRef = useRef(false)
 
   async function submit(event?: FormEvent, text = reference, { speak = false } = {}) {
     event?.preventDefault()
     if (!text.trim() || loading) return
     const search = ++searchRef.current
+    spokenRef.current = speak
     stopReading()
     setLoading(true)
     setError(null)
@@ -99,6 +102,14 @@ export function ScriptureLookup() {
     // Inside the tap: the reply is read later, and phones only allow that once unlocked.
     reader.unlock()
     void dictation.start()
+  }
+
+  function retry() {
+    if (spokenRef.current) {
+      claimVoice(releaseVoice)
+      reader.unlock()
+    }
+    void submit(undefined, reference, { speak: spokenRef.current })
   }
 
   function listen(current: Result) {
@@ -184,7 +195,7 @@ export function ScriptureLookup() {
       </p>
 
       {loading && <Loading label="Fetching the passage" />}
-      {!loading && error && <ErrorMessage message={error} onRetry={() => submit()} />}
+      {!loading && error && <ErrorMessage message={error} onRetry={() => retry()} />}
       {!loading && !error && !result && (
         <Placeholder>Find any passage in {FAITH_INFO[faith].name}&apos;s texts, by its words or its theme, with a short explanation.</Placeholder>
       )}
