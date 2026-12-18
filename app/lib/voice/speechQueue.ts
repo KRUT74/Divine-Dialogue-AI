@@ -152,7 +152,7 @@ export class SpeechQueue {
   private play(blob: Blob, signal: AbortSignal): Promise<void> {
     const audio = (this.audio ??= new Audio())
     const url = URL.createObjectURL(blob)
-    return new Promise<void>((resolve) => {
+    return new Promise<void>((resolve, reject) => {
       const done = () => {
         URL.revokeObjectURL(url)
         audio.onended = audio.onerror = null
@@ -165,7 +165,13 @@ export class SpeechQueue {
       audio.src = url
       if (signal.aborted) return done()
       this.events.onSpeakingStart()
-      audio.play().catch(done)
+      audio.play().catch((error: unknown) => {
+        // Skipping on would pay for every remaining chunk and still play nothing.
+        if (error instanceof DOMException && error.name === "NotAllowedError") {
+          reject(new Error("Your browser blocked the sound. Tap Listen to hear it."))
+        }
+        done()
+      })
     })
   }
 }

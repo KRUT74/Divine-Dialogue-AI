@@ -289,17 +289,27 @@ export async function chooseMatchingPassage(
   passages: Omit<Citation, "id">[],
 ): Promise<{ index: number; costUsd: number }> {
   const listed = passages.map((p, i) => `[${i}] ${p.reference}: "${p.text}"`).join("\n\n")
-  const response = await anthropic().messages.parse({
-    model: BLESSING_MODEL,
-    max_tokens: 256,
-    output_config: { effort: "low", format: zodOutputFormat(PassageChoice) },
-    system:
-      "A visitor searched for a passage by words they remember or a theme. Pick the passage that is what they were looking for: it contains those words (allowing for a different translation or paraphrase), or it is clearly about that theme or traditionally tied to that story. Answer with its number, or -1 if none of them fits.",
-    messages: [{ role: "user", content: `Search: ${search}\n\nPassages:\n${listed}` }],
-  })
-  const costUsd = logUsage("match-passage", response)
-  const index = response.parsed_output?.match ?? -1
-  return { index: index >= 0 && index < passages.length ? index : -1, costUsd }
+  let costUsd = 0
+  // The answer is one short number. A rare reply that runs on gets one more try, so
+  // a glitch here isn't reported to the visitor as "nothing matched".
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await anthropic().messages.parse({
+        model: BLESSING_MODEL,
+        max_tokens: 32,
+        output_config: { effort: "low", format: zodOutputFormat(PassageChoice) },
+        system:
+          "A visitor searched for a passage by words they remember or a theme. Pick the passage that is what they were looking for: it contains those words (allowing for a different translation or paraphrase), or it is clearly about that theme or traditionally tied to that story. Answer with its number, or -1 if none of them fits.",
+        messages: [{ role: "user", content: `Search: ${search}\n\nPassages:\n${listed}` }],
+      })
+      costUsd += logUsage("match-passage", response)
+      const index = response.parsed_output?.match
+      if (index !== undefined) return { index: index >= 0 && index < passages.length ? index : -1, costUsd }
+    } catch (error) {
+      console.error(`Checking passages failed (attempt ${attempt})`, error)
+    }
+  }
+  return { index: -1, costUsd }
 }
 
 const MAX_EXPLANATION_TOKENS = 1024

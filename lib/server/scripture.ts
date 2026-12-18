@@ -4,7 +4,7 @@ import type { Language } from "@/lib/faiths"
 import type { Citation } from "@/lib/schemas"
 import type { Work } from "@/lib/works"
 
-export type PassageResult = { ok: true; passage: Omit<Citation, "id"> } | { ok: false; error: string }
+export type PassageResult = { ok: true; passage: Omit<Citation, "id"> } | { ok: false; error: string; unavailable?: boolean }
 
 const MAX_VERSES = 8
 const MAX_CHARS = 2500
@@ -29,7 +29,7 @@ export async function getPassage(work: Work, reference: string, language: Langua
   } catch (error) {
     if (error instanceof NotFound) return { ok: false, error: error.message }
     console.error(`Passage lookup failed: ${work} ${reference}`, error)
-    return { ok: false, error: "The source could not be reached. Don't quote this passage." }
+    return { ok: false, unavailable: true, error: "The source could not be reached. Don't quote this passage." }
   }
 }
 
